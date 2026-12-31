@@ -19,6 +19,8 @@ MAX_RETRIES = 2
 RETRY_WAIT_SEC = 10
 MIN_DELAY_SEC = 120  # 2 minutes
 MAX_DELAY_SEC = 300  # 5 minutes
+DRY_RUN = True       # True = test mode (no actual punch, only DRY_RUN_USER runs); False = production
+DRY_RUN_USER = "user1"
 
 USERS = {
     "user1": {
@@ -136,14 +138,18 @@ def signin(driver, username, password, mode_of_work):
             # print(f"Sleeping for {random_time} seconds...")
             # time.sleep(random_time)
 
-            signin_button.click()
-
-            print("Signin button clicked.")
+            if DRY_RUN:
+                print("[DRY RUN] Skipping signin_button.click().")
+            else:
+                signin_button.click()
+                print("Signin button clicked.")
         else:
             return "Signin button not found."
 
         ist_timezone = pytz.timezone("Asia/Kolkata")
         current_time_ist = datetime.now(ist_timezone).strftime("%Y-%m-%d %H:%M:%S")
+        if DRY_RUN:
+            return f"[DRY RUN] Punch successful (simulated): '{mode_of_work}' at {current_time_ist}"
         return f"Punch successful: '{mode_of_work}' at {current_time_ist}"
 
     except Exception as e:
@@ -157,7 +163,7 @@ def send_email(email, subject, body):
     msg = MIMEMultipart()
     msg['From'] = sender_email
     msg['To'] = email
-    msg['Subject'] = subject
+    msg['Subject'] = f"[DRY RUN] {subject}" if DRY_RUN else subject
     msg.attach(MIMEText(body, 'plain'))
 
     try:
@@ -242,13 +248,22 @@ def process_user(user_config):
     )
 
 def main():
-    if not USERS:
+    if DRY_RUN:
+        if DRY_RUN_USER not in USERS:
+            print(f"❌ DRY_RUN_USER '{DRY_RUN_USER}' not found in USERS.")
+            return
+        users_to_run = {DRY_RUN_USER: USERS[DRY_RUN_USER]}
+        print(f"🧪 DRY RUN enabled: running only '{DRY_RUN_USER}' (no actual punch).")
+    else:
+        users_to_run = USERS
+
+    if not users_to_run:
         return
 
-    with ThreadPoolExecutor(max_workers=len(USERS)) as executor:
+    with ThreadPoolExecutor(max_workers=len(users_to_run)) as executor:
         futures = {
             executor.submit(process_user, config): user
-            for user, config in USERS.items()
+            for user, config in users_to_run.items()
         }
         for future in as_completed(futures):
             user = futures[future]
