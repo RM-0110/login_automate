@@ -13,9 +13,12 @@ import os
 import pytz
 import time
 import random
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 MAX_RETRIES = 2      
 RETRY_WAIT_SEC = 10
+MIN_DELAY_SEC = 120  # 2 minutes
+MAX_DELAY_SEC = 300  # 5 minutes
 
 USERS = {
     "user1": {
@@ -34,13 +37,15 @@ USERS = {
 }
 
 # Chrome setup
-chrome_options = Options()
-chrome_options.add_argument("--no-sandbox")
-chrome_options.add_argument("--disable-dev-shm-usage")
-chrome_options.add_argument("--disable-gpu")
-chrome_options.add_argument("--window-size=1920,1080")
+def create_chrome_options():
+    options = Options()
+    options.add_argument("--no-sandbox")
+    options.add_argument("--disable-dev-shm-usage")
+    options.add_argument("--disable-gpu")
+    options.add_argument("--window-size=1920,1080")
+    return options
 
-service = Service(ChromeDriverManager().install())
+CHROMEDRIVER_PATH = ChromeDriverManager().install()
 
 # This is a test to push code changes to feature branch
 
@@ -179,12 +184,18 @@ def process_user(user_config):
 
     work_mode = "work from home" if current_day in ['monday', 'tuesday', 'wednesday'] else "work from office."
 
+    delay_sec = random.randint(MIN_DELAY_SEC, MAX_DELAY_SEC)
+    delay_min, delay_rem_sec = divmod(delay_sec, 60)
+    print(f"⏳ Waiting {delay_min}m {delay_rem_sec}s before punching in for {user_config['username']}...")
+    time.sleep(delay_sec)
+
     last_error = None
 
     for attempt in range(1, MAX_RETRIES + 1):
         print(f"\n🔁 Attempt {attempt}/{MAX_RETRIES} for {user_config['username']}")
 
-        driver = webdriver.Chrome(service=service, options=chrome_options)
+        service = Service(CHROMEDRIVER_PATH)
+        driver = webdriver.Chrome(service=service, options=create_chrome_options())
 
         try:
             result = signin(
@@ -231,8 +242,20 @@ def process_user(user_config):
     )
 
 def main():
-    for user, config in USERS.items():
-        process_user(config)
+    if not USERS:
+        return
+
+    with ThreadPoolExecutor(max_workers=len(USERS)) as executor:
+        futures = {
+            executor.submit(process_user, config): user
+            for user, config in USERS.items()
+        }
+        for future in as_completed(futures):
+            user = futures[future]
+            try:
+                future.result()
+            except Exception as e:
+                print(f"❌ Unhandled exception for {user}: {e}")
 
 if __name__ == "__main__":
     main()
