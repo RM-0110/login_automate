@@ -17,8 +17,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 MAX_RETRIES = 2      
 RETRY_WAIT_SEC = 10
-MIN_DELAY_SEC = 120  # 2 minutes
-MAX_DELAY_SEC = 300  # 5 minutes
+MIN_DELAY_SEC = 10   # temporarily lowered for testing (was 120)
+MAX_DELAY_SEC = 30   # temporarily lowered for testing (was 300)
 DRY_RUN = True       # True = test mode (no actual punch, only DRY_RUN_USER runs); False = production
 DRY_RUN_USER = "user1"
 
@@ -56,20 +56,24 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
 def login(driver, username, password):
+    step = "opening login page"
     try:
         driver.get("https://navyacarehrm.greythr.com/")
         print("Opened login page.")
 
+        step = "waiting for #username"
         usr = WebDriverWait(driver, 15).until(
             EC.visibility_of_element_located((By.ID, "username"))
         )
         usr.send_keys(username)
 
+        step = "entering password and submitting"
         pw = driver.find_element(By.ID, "password")
         pw.send_keys(password)
 
         driver.find_element(By.XPATH, "//button[@type='submit']").click()
 
+        step = "waiting for post-login element or error"
         WebDriverWait(driver, 15).until(
             lambda d: d.find_elements(By.TAG_NAME, "gt-button") or
                       d.find_elements(By.XPATH, "//span[contains(text(), 'Invalid User ID or Password')]")
@@ -83,7 +87,8 @@ def login(driver, username, password):
         return True
 
     except Exception as e:
-        print(f"❌ Login exception: {e}")
+        print(f"❌ Login exception ({type(e).__name__}) during '{step}': {e}")
+        print(f"   URL: {driver.current_url} | Title: {driver.title}")
         return False
 
 
